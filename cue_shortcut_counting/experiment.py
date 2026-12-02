@@ -54,19 +54,26 @@ def sample_batch(
 
 
 def flip_cue(x: torch.Tensor) -> torch.Tensor:
-    """Flip only the final cue (2 <-> 3), preserving the content and label."""
+    """Flip only the final cue (2 <-> 3), preserving the content and label"""
     changed = x.clone()
     changed[:, -1] = 5 - changed[:, -1]
     return changed
 
 
 def binary_entropy_nats(p: float) -> float:
-    """Population cross-entropy of an optimal cue-only predictor."""
+    """Minimum population cross entropy of a cue-only classifier.
+
+    With balanced classes and a cue that agrees with the label
+    with probability p, the optimal cue-only predictor assigns
+    probability p to the cue-indicated class.
+
+    Its expected cross entropy is the Shannon binary entropy H_b(p),
+    measured in nats."""
     if not 0.0 <= p <= 1.0:
         raise ValueError("p must be between 0 and 1")
     if p in (0.0, 1.0):
         return 0.0
-    return -(p * math.log(p) + (1.0 - p) * math.log(1.0 - p))
+    return -(p * math.log(p) + (1.0 - p) * math.log(1.0 - p)) # Shannon binary entropy in nats, measuring uncertainty of a binary random variable.
 
 
 class CountingGRU(nn.Module):
@@ -79,8 +86,8 @@ class CountingGRU(nn.Module):
     def forward(
         self, x: torch.Tensor, return_states: bool = False
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
-        outputs, hidden = self.encoder(self.embedding(x))
-        logits = self.head(hidden[-1])
+        outputs, hidden = self.encoder(self.embedding(x)) # Embed x, unroll GRU from an implicit all-zeros initial state across all 65 timesteps.
+        logits = self.head(hidden[-1]) # Strips leading layer axis, leaving shape (batch, 2)
         if return_states:
             return logits, outputs
         return logits
